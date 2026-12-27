@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interaction studies</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--ink:#172e2a;--sub:#475e59;--paper:#fff;--soft:#ecf3f0;--accent:#066652;--on:#fff;--line:#c8d6d1}
+@media(prefers-color-scheme:dark){:root{--ink:#ecf5f3;--sub:#bed0ca;--paper:#182623;--soft:#233733;--accent:#98dcc4;--on:#12332c;--line:#46605b}}
+body{margin:0;color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{width:min(100%,920px);margin:auto}
+header,.controls,.title,.tile,.seek{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.title{justify-content:space-between}
+button,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:11px;min-height:44px;padding:8px 12px;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#play{background:var(--accent);color:var(--on);border-color:transparent}
+#deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:16px 0}
+.sample{display:block;width:100%;text-align:left;padding:0;border:none;background:transparent}
+.stage{display:grid;place-items:center;min-height:188px;background:var(--soft);border-radius:16px;overflow:hidden;padding:12px}
+.current .stage{box-shadow:inset 0 0 0 2px var(--accent)}
+.title{margin:10px 3px 4px;font-weight:600}
+small,summary,p,output{color:var(--sub);font-size:13px;font-weight:400}
+summary{cursor:pointer;padding:6px 3px}
+p{margin:0 3px 8px}
+.seek{font-variant-numeric:tabular-nums}
+input{flex:1;min-width:80px;accent-color:var(--accent);cursor:pointer}
+output{min-width:92px;text-align:right}
+.tile{border-radius:15px;background:var(--paper);padding:17px;width:min(100%,270px);box-shadow:0 3px 15px #14262810;flex-wrap:nowrap;gap:12px;justify-content:space-between}
+.task{position:relative}
+.strike{position:absolute;background:currentColor;left:0;right:0;height:1px;top:54%;transform-origin:left}
+.check{border-radius:7px;display:grid;place-items:center;width:25px;height:25px;border:1px solid var(--line)}
+.check b{display:grid;place-items:center;background:var(--accent);color:var(--on);width:100%;height:100%;border-radius:6px}
+.status{display:grid;color:var(--accent);font-size:13px;font-weight:600}
+.status span{grid-area:1/1;text-align:right}
+</style></head>
+<body><main>
+<header><strong>Interaction studies</strong><div class="controls">
+<button id="reset">Reset</button><select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select>
+<button id="play">Play set</button></div></header>
+<small id="hint"></small>
+<div id="deck"></div>
+<div class="seek"><input type="range" min="0" value="0" id="position" aria-label="Set timeline"><output id="time"></output></div>
+<p role="status" id="result"></p>
+</main><script>
+// Each track specifies a selector, start time, duration and keyframes. All times are milliseconds.
+// Scope sample selectors to the stage. Use trusted local markup only.
+const studies=[
+  {
+    name:'Complete a task', duration:1500, result:'Task completed.',
+    note:'Draw the check first. Follow it with a 240 ms strike. Leave the row in place for the next tap.',
+    markup:'<span class="tile"><span class="task">Reserve the studio<i class="strike"></i></span><span class="check"><b>✓</b></span></span>',
+    tracks:[
+      ['.check b',180,180,[{opacity:0,transform:'scale(.7)'},{opacity:1,transform:'scale(1)'}]],
+      ['.strike',260,240,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}]]
+    ]
+  },
+  {
+    name:'Save a draft', duration:1850, result:'Draft saved.',
+    note:'Only the status changes. The example simulates confirmation at 980 ms. In the product wait for the real save result.',
+    markup:'<span class="tile"><strong>Project brief</strong><span class="status"><span>Edited</span><span>Saving…</span><span>✓ Saved</span></span></span>',
+    tracks:[
+      ['.status span:first-child',180,120,[{opacity:1},{opacity:0}]],
+      ['.status span:nth-child(2)',260,800,[{opacity:0},{opacity:1,offset:.18},{opacity:1,offset:.9},{opacity:0}],'linear'],
+      ['.status span:last-child',980,180,[{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}]]
+    ]
+  }
+]
+const $=s=>document.querySelector(s),media=matchMedia('(prefers-reduced-motion: reduce)')
+const range=$('#position'),play=$('#play'),speed=$('#speed'),deck=$('#deck')
+let total=0,time=0,limit=0,raf=null,previous=0,solo=null
+const clips=studies.map((study,index)=>{
+  const card=document.createElement('article')
+  card.innerHTML='<button class="sample"><span class="stage" aria-hidden="true">'+study.markup+'</span><span class="title">'+study.name+'<small>Replay ↻</small></span></button><details><summary>Design note</summary><p>'+study.note+'</p></details>'
+  deck.append(card)
+  const start=total,end=total+=study.duration
+  const tracks=study.tracks.map(([selector,delay,duration,frames,easing='cubic-bezier(.22,1,.36,1)'])=>{
+    const target=card.querySelector('.stage').querySelector(selector)
+    const anim=target.animate(frames,{duration,easing,fill:'both'})
+    anim.pause()
+    anim.currentTime=0
+    return {anim,delay}
+  })
+  card.querySelector('button').onclick=()=>begin(start,end,index)
+  return {card,start,end,tracks}
+})
+range.max=total
+function seek(t){
+  time=Math.min(total,Math.max(0,t))
+  clips.forEach(({card,start,end,tracks},index)=>{
+    card.classList.toggle('current',raf!==null && time>=start && time<end)
+    if(solo!==null && index!==solo)return
+    for(const {anim,delay} of tracks)anim.currentTime=Math.max(0,Math.min(end,time)-start-delay)
+  })
+  range.value=Math.round(time)
+  $('#time').textContent=(time/1000).toFixed(1)+' / '+(total/1000).toFixed(1)+' s'
+}
+function stop(){
+  cancelAnimationFrame(raf)
+  raf=null
+  play.textContent=media.matches?'Show results':time>0&&time<limit?'Resume':'Play set'
+  for(const {card} of clips)card.classList.remove('current')
+}
+function finish(){
+  stop()
+  $('#result').textContent=solo===null?'Set complete.':studies[solo].result
+}
+function tick(now){
+  const elapsed=Math.max(0,now-previous)
+  previous=now
+  seek(Math.min(limit,time+elapsed*Number(speed.value)))
+  if(time>=limit)finish()
+  else raf=requestAnimationFrame(tick)
+}
+function begin(start,end,index=null){
+  // When switching samples, clear any abandoned in-between pose.
+  if(index!==null && time<limit){
+    const interrupted=clips.find(c=>time>c.start && time<c.end)
+    if(interrupted && interrupted!==clips[index]){
+      for(const {anim} of interrupted.tracks)anim.currentTime=0
+    }
+  }
+  stop()
+  limit=end
+  solo=index
+  $('#result').textContent=''
+  if(media.matches){seek(limit);finish();return}
+  previous=performance.now()
+  raf=requestAnimationFrame(tick)
+  play.textContent='Pause'
+  seek(start)
+}
+function reset(){
+  solo=null
+  limit=total
+  seek(0)
+  stop()
+  $('#result').textContent=''
+  speed.hidden=range.hidden=$('#time').hidden=media.matches
+  $('#hint').textContent=media.matches?'Simulation · Reduced motion. Select a sample for its outcome or reset to compare.':'Simulation · Select any sample to replay it, or play the set in order.'
+}
+range.oninput=()=>{
+  solo=null
+  limit=total
+  seek(Number(range.value))
+  stop()
+  $('#result').textContent=''
+}
+play.onclick=()=>{
+  if(raf!==null)stop()
+  else if(time>0 && time<limit)begin(time,limit,solo)
+  else begin(0,total)
+}
+$('#reset').onclick=reset
+media.addEventListener('change',reset)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+reset()
+</script></body></html>

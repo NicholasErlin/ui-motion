@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI Motion"
+  short_description: "Design tactile micro-interactions and motion studies"
+  default_prompt: "Use $ui-motion to study this app and build an interactive preview of its most useful micro-interactions."
