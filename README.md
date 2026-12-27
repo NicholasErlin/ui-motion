@@ -9,11 +9,11 @@
 
 # UI Motion
 
-An agent skill for the small movements in a product: a press, a save, a panel opening, a row leaving a list. Ask your coding agent to review a screen, build a preview you can play with, or add the motion to your app. The skill gives it timings, easing curves and rules for when things should stay still.
+An agent skill for the movements in a product: a press, a save, a panel opening, a list that updates itself, an answer being written, a puzzle completed. Ask your coding agent to review a screen, build a preview you can play with, or add the motion to your app. The skill gives it timings, easing curves and rules for when things should stay still.
 
 ## Before and after
 
-Seven everyday moments, each shown twice with the same taps. On the left, the change just happens. On the right, it follows the skill's rules and timings.
+Twelve moments, each shown twice with the same taps. On the left, the change just happens, or moves in a way that gets in the way. On the right, it follows the skill's rules and timings.
 
 ### Open and go back
 
@@ -87,6 +87,61 @@ It is one control with two states, so the circle turns into the stop button. The
   </picture>
 </p>
 
+### Change your mind
+
+A second tap comes while the panel is still opening. It turns around where it is, with no jump to the end first.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/reverse-still.webp">
+    <img src="docs/assets/reverse.webp" alt="Two copies of a painting with a panel of details. Both are tapped again while the panel is opening. Before, the panel jumps to fully open and then closes. After, it turns around from where it was." width="100%">
+  </picture>
+</p>
+
+### A list that changes by itself
+
+Nobody tapped, so the change has to explain itself. The row travels to its new group, and a short highlight marks what is new.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/live-still.webp">
+    <img src="docs/assets/live.webp" alt="Two copies of a museum studio's work list that updates three times by itself. Before, rows are suddenly somewhere else. After, a row travels from In treatment to Ready with a yellow highlight, a new row fades in, and a changed row is highlighted in place." width="100%">
+  </picture>
+</p>
+
+### An answer while you read
+
+Scroll up while the answer is still being written. Your place stays yours, and one button takes you to the newest line.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/stream-still.webp">
+    <img src="docs/assets/stream.webp" alt="Two copies of a chat in which an answer is being written. The reader scrolls up. Before, each new word pulls the reader back to the end. After, the text stays where the reader put it, and a button labeled Newest scrolls to the end." width="100%">
+  </picture>
+</p>
+
+### New numbers, same chart
+
+The total and the bars move from what you just read to the new values. Starting from zero hides the change you wanted to see.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/numbers-still.webp">
+    <img src="docs/assets/numbers.webp" alt="Two copies of a visitor chart, switched from this week to last week and back. Before, the total and all bars start again from zero for a second. After, they move straight from the old values to the new ones." width="100%">
+  </picture>
+</p>
+
+### Finish something
+
+A rare moment can take a little longer. The last piece lands, the wave spreads from it, and the picture becomes whole. Any tap skips to the end.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/finish-still.webp">
+    <img src="docs/assets/finish.webp" alt="Two copies of a nine-piece puzzle of Hokusai's wave with one piece left. Before, the finished picture is simply there. After, the piece slides into place, the pieces around it swell one after the other, the gaps close, light passes over the picture and the title appears." width="100%">
+  </picture>
+</p>
+
 ### Lock
 
 Sometimes the right motion is none. A fade leaves private numbers readable for half a second, so they go at once and only the lock moves.
@@ -108,6 +163,7 @@ Clone this repository and open [`examples/index.html`](examples/index.html) in a
 - **Preview:** build a page of motion studies in your product's own style, with play, pause, scrub, slow motion and replay.
 - **Build:** add the motion in your codebase, using the transitions, tokens and tests you already have.
 - **Illustrate:** plan and assemble short character or icon animations, from the image prompt to the exported files.
+- **Check:** measure a running page for jumps, dropped frames and animations that never stop, and try it with reduced motion.
 
 ## Install
 
@@ -130,6 +186,8 @@ Ask in your own words, for example:
 - "Use ui-motion to review the checkout screens. Don't change anything yet."
 - "Use ui-motion to build a preview of the five most useful micro-interactions in this app."
 - "Use ui-motion on the save button. Only the save button."
+- "Use ui-motion on the order list. Rows jump around when new orders come in."
+- "Use ui-motion to find out why this panel jumps when I tap it twice."
 
 ## Timings
 
@@ -142,12 +200,15 @@ These are the starting values when a project has none of its own. If it does, th
 | 180–240 ms | Panel, sheet, overlay, local reveal |
 | 240–320 ms | Shared object, list reorder, coordinated layout |
 | 320–500 ms | Occasional expressive gesture |
+| 900 ms | Highlight on something new, fading in place |
+| 1–8 s | Rare celebration, always skippable |
 
 ## What it holds to
 
 - **Motion explains something.** It shows what changed, where something went, or that work is still going on.
 - **It tells the truth.** Nothing looks saved before it is saved, and there is no invented progress.
 - **It never makes you wait.** Requests, navigation and focus don't wait for an animation.
+- **You can change your mind.** New input wins at once, and motion turns around from where it is.
 - **Reduced motion is respected.** Travel, springs and loops go. The result, the status text and the focus stay.
 - **It stops.** No endless decorative loops. The banner above runs for about three seconds, then stays still.
 
@@ -156,10 +217,18 @@ These are the starting values when a project has none of its own. If it does, th
 | File | What it is |
 | --- | --- |
 | [`SKILL.md`](SKILL.md) | The skill itself |
-| [`references/illustrated-motion.md`](references/illustrated-motion.md) | Extra guidance for characters and illustrations, read only when needed |
+| [`references/`](references) | Seven guides the agent opens only when the task needs them |
+| · [`changing-course.md`](references/changing-course.md) | Interrupting, reversing, following and gestures |
+| · [`lists-and-pages.md`](references/lists-and-pages.md) | Live lists, page changes, sections and resizing panels |
+| · [`live-content.md`](references/live-content.md) | Streaming text, numbers, charts, meters and loading |
+| · [`big-moments.md`](references/big-moments.md) | Celebrations, reveals, sound, vibration and story pages |
+| · [`illustrated-motion.md`](references/illustrated-motion.md) | Painted characters, pose sets and keeping them alive |
+| · [`reduced-motion.md`](references/reduced-motion.md) | What to show instead, in CSS and in scripts |
+| · [`testing-motion.md`](references/testing-motion.md) | What to look at, measure and report |
 | [`assets/playground.html`](assets/playground.html) | The preview player the agent copies and fills with your components |
+| [`assets/motion-check.js`](assets/motion-check.js) | Finds jumps, dropped frames and endless animations in a running page |
 | [`agents/openai.yaml`](agents/openai.yaml) | Name and default prompt for Codex |
-| [`examples/`](examples) | The seven comparisons above, to try yourself |
+| [`examples/`](examples) | The twelve comparisons above, to try yourself |
 
 ## Credits
 

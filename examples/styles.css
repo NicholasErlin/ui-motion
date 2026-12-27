@@ -11,6 +11,7 @@
   --on-strong: #fff;
   --alert: #b3261e;
   --record: #e0342b;
+  --mark: #fdeeb5;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -25,6 +26,7 @@
     --on-strong: #111;
     --alert: #ff8a80;
     --record: #ff5a50;
+    --mark: #4d4220;
   }
 }
 
@@ -136,3 +138,50 @@ h1 { font-size: 34px; line-height: 1.1; letter-spacing: -.03em; font-weight: 600
 .accounts { list-style: none; padding: 0; }
 .accounts li { display: flex; justify-content: space-between; align-items: center; height: 58px; padding: 0 16px; border-top: 1px solid var(--line); }
 .accounts b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Reverse */
+.viewer { position: relative; height: 362px; overflow: hidden; }
+.viewer img { display: block; width: 100%; height: 362px; object-fit: cover; }
+.about { position: absolute; inset: auto 0 0; padding: 20px 16px 22px; background: var(--surface); border-top: 1px solid var(--line); }
+.about h4, .caption h4 { margin-bottom: 4px; font-size: 21px; line-height: 1.2; letter-spacing: -.02em; font-weight: 600; }
+.about-button { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; height: 54px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--surface); font-weight: 600; }
+.about-button:focus-visible { outline-offset: -4px; }
+
+/* Live */
+.next-update, .again { height: 44px; font-size: 15px; font-weight: 500; letter-spacing: 0; }
+.board { position: relative; }
+.board h4 { padding: 12px 16px 6px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.job { position: relative; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; }
+.job img { flex: none; width: 40px; height: 40px; border-radius: 4px; object-fit: cover; }
+.job b { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Stream */
+.ask { min-width: 68px; height: 36px; padding: 0 14px; border-radius: 8px; background: var(--strong); color: var(--on-strong); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.talk { height: 264px; padding: 0 16px; overflow-y: auto; overflow-anchor: none; scrollbar-width: none; }
+.talk > div { padding-bottom: 20px; }
+.talk:focus-visible { outline-offset: -4px; }
+.question { width: fit-content; max-width: 84%; margin: 4px 0 16px auto; padding: 9px 13px; border-radius: 14px; background: var(--fill); }
+.answer p { margin-bottom: 12px; line-height: 1.5; }
+.latest { position: absolute; left: calc(50% - 52px); bottom: 14px; display: flex; align-items: center; justify-content: center; gap: 5px; width: 104px; height: 38px; border-radius: 19px; background: var(--strong); color: var(--on-strong); font-size: 14px; font-weight: 600; visibility: hidden; }
+.latest .icon { width: 15px; height: 15px; }
+.latest.is-shown { visibility: visible; }
+
+/* Numbers */
+.weeks { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 9px; background: var(--fill); font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.weeks i { position: absolute; inset: 3px auto 3px 3px; width: calc(50% - 3px); border-radius: 7px; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+.weeks button { position: relative; height: 34px; padding: 0 11px; }
+.total { padding: 2px 16px 0; font-size: 40px; line-height: 1.2; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; padding: 18px 16px 0; font-size: 13px; text-align: center; }
+.bar { display: block; height: 188px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.bar i { display: block; height: 100%; background: var(--strong); transform-origin: 50% 100%; }
+
+/* Finish */
+.puzzle { position: relative; margin: 0 16px; aspect-ratio: 960 / 645; }
+.piece { position: absolute; width: calc(100% / 3); height: calc(100% / 3); border-radius: 3px; background: url("art/wave.jpg") 0 0 / 300% 300%; transform: scale(.965); }
+.piece.last { z-index: 1; transform: translateY(218%) rotate(-7deg); box-shadow: 0 4px 14px rgb(0 0 0 / .22); }
+.is-done .piece { transform: none; border-radius: 0; box-shadow: none; }
+.light { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none; }
+.light i { position: absolute; inset: 0; opacity: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .55) 50%, transparent 65%); }
+.caption { padding: 18px 16px 0; visibility: hidden; }
+.again { visibility: hidden; }
+.is-done .caption, .is-done .again { visibility: visible; }

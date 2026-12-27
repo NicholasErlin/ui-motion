@@ -95,6 +95,12 @@ function growFrom(small, large, radius) {
 }
 const FULL_SIZE = { transform: 'none', clipPath: 'inset(0px 0px round 0px)' };
 
+// Slow at both ends, for motion that is placed frame by frame.
+const smooth = (t) => t * t * (3 - 2 * t);
+
+// In a script: something that happens by itself, with no tap to show.
+const EVENT = 'event';
+
 const EXAMPLES = [
   {
     id: 'open',
@@ -428,6 +434,331 @@ const EXAMPLES = [
     },
   },
   {
+    id: 'reverse',
+    title: 'Change your mind',
+    note: 'Tap again while the panel is still opening. It turns around where it is, with no jump to the end first.',
+    height: 418,
+    before: 'Before, starting over',
+    script: [[200, 'about'], [320, 'about'], [2000, 'about'], [3600, 'about']],
+    length: 4900,
+    build(pane) {
+      const w = work('wheat');
+      pane.root.innerHTML = `
+        <div class="viewer"><img src="art/${w.id}.jpg" alt="${w.title}"><div class="about"><h4>${w.title}</h4><p>${w.artist}, ${w.date}</p><p class="muted">${w.medium}</p></div></div>
+        <button class="about-button" data-do="about" aria-expanded="false"><span>About this work</span>${icon('caret-down')}</button>`;
+      const [about, button] = ['.about', '.about-button'].map((s) => pane.find(s));
+      const caret = button.querySelector('.icon');
+      about.inert = true;
+      let open = false;
+      // One number from closed (0) to open (1) places everything, so any moment can turn around.
+      let progress = 0;
+      let last = clock.now;
+      const paint = () => {
+        const eased = smooth(progress);
+        about.style.transform = `translateY(${(1 - eased) * 100}%)`;
+        caret.style.transform = `rotate(${180 - eased * 180}deg)`;
+      };
+      paint();
+      pane.tick = (now) => {
+        const step = now - last;
+        last = now;
+        const target = open ? 1 : 0;
+        if (progress === target) return;
+        const change = reducedMotion.matches ? 1 : step / (open ? 240 : 180);
+        progress = open ? Math.min(1, progress + change) : Math.max(0, progress - change);
+        paint();
+      };
+      return {
+        about() {
+          open = !open;
+          button.setAttribute('aria-expanded', open);
+          about.inert = !open;
+          // The usual mistake: every tap plays its animation from the first frame.
+          if (!pane.withMotion) progress = open ? 0 : 1;
+          if (pane.moves) pane.press(button.firstChild);
+        },
+      };
+    },
+  },
+  {
+    id: 'live',
+    title: 'A list that changes by itself',
+    note: 'Nobody tapped, so the change has to explain itself. The row travels to its new group, and a short highlight marks what is new.',
+    height: 440,
+    script: [[700, 'update', '', EVENT], [2900, 'update', '', EVENT], [5100, 'update', '', EVENT]],
+    length: 7200,
+    build(pane) {
+      const STATES = [
+        { treatment: [['irises', 'Cleaning'], ['harvesters', 'Cleaning'], ['wave', 'New mount']], ready: [['wheat', 'Checked']] },
+        { treatment: [['harvesters', 'Cleaning'], ['wave', 'New mount']], ready: [['irises', 'Checked'], ['wheat', 'Checked']] },
+        { treatment: [['northeaster', 'Just arrived'], ['harvesters', 'Cleaning'], ['wave', 'New mount']], ready: [['irises', 'Checked'], ['wheat', 'Checked']] },
+        { treatment: [['northeaster', 'Just arrived'], ['harvesters', 'New varnish'], ['wave', 'New mount']], ready: [['irises', 'Checked'], ['wheat', 'Checked']] },
+      ];
+      pane.root.innerHTML = `
+        <header>Studio<button class="next-update" data-do="update">Next update</button></header>
+        <div class="board"><h4>In treatment</h4><h4>Ready</h4></div>`;
+      const board = pane.find('.board');
+      const headings = [...board.children];
+      const rows = new Map();
+      let index = 0;
+      // Puts the rows of a state in place and says what happened to each.
+      const show = (state) => {
+        const news = { arrived: [], moved: [], changed: [], left: [] };
+        const present = new Set();
+        [state.treatment, state.ready].forEach((group, g) => {
+          let after = headings[g];
+          for (const [id, status] of group) {
+            present.add(id);
+            let row = rows.get(id);
+            if (!row) {
+              board.insertAdjacentHTML('beforeend', `<div class="job"><img src="art/${id}.jpg" alt=""><b>${work(id).title}</b><span class="muted"></span></div>`);
+              row = { element: board.lastElementChild, group: g, status };
+              rows.set(id, row);
+              news.arrived.push(row.element);
+            } else if (row.group !== g) news.moved.push(row.element);
+            else if (row.status !== status) news.changed.push(row.element);
+            Object.assign(row, { group: g, status });
+            row.element.lastElementChild.textContent = status;
+            after.after(row.element);
+            after = row.element;
+          }
+        });
+        for (const [id, row] of rows) {
+          if (present.has(id)) continue;
+          news.left.push(row.element);
+          rows.delete(id);
+        }
+        return news;
+      };
+      show(STATES[0]);
+      const top = (element) => pane.box(element).y;
+      let before = new Map();
+      pane.measure = () => { before = new Map([...board.children].map((element) => [element, top(element)])); };
+      const mark = (element, delay = 0) => pane.run(element, [{ backgroundColor: 'var(--mark)' }, { backgroundColor: 'transparent' }], { duration: 900, delay, easing: 'ease-out' });
+      return {
+        update() {
+          index = (index + 1) % STATES.length;
+          const news = show(STATES[index]);
+          news.left.forEach((element) => element.remove());
+          if (!pane.withMotion) return;
+          if (!pane.moves) {
+            // Reduced motion: the same highlight, held still.
+            for (const element of [...news.arrived, ...news.moved, ...news.changed]) pane.run(element, [{ backgroundColor: 'var(--mark)' }, { backgroundColor: 'var(--mark)' }], { duration: 900 });
+            return;
+          }
+          for (const element of board.children) {
+            const distance = before.has(element) ? before.get(element) - top(element) : 0;
+            const travels = news.moved.includes(element);
+            // The row that changed group passes over the others.
+            const lift = travels ? { zIndex: 1, boxShadow: '0 4px 16px rgb(0 0 0 / .14)' } : {};
+            if (distance) pane.run(element, [{ transform: `translateY(${distance}px)`, ...lift }, { transform: 'none', ...lift }], { duration: travels ? 320 : 260, easing: MOVE });
+          }
+          news.arrived.forEach((element) => { pane.fadeIn(element, { delay: 120 }); mark(element, 120); });
+          news.moved.forEach((element) => mark(element, 320));
+          news.changed.forEach((element) => mark(element));
+        },
+      };
+    },
+  },
+  {
+    id: 'stream',
+    title: 'An answer while you read',
+    note: 'Scroll up while the answer is still being written. Your place stays yours, and one button takes you to the newest line.',
+    height: 320,
+    script: [[200, 'ask'], [3800, 'lookUp', '', EVENT], [6200, 'latest']],
+    length: 7800,
+    build(pane) {
+      const ANSWER = [
+        'It is a woodblock print by Katsushika Hokusai, made around 1830–32. It belongs to a series called Thirty-six Views of Mount Fuji.',
+        'Three boats are caught under the wave, and the rowers bend low to hold on. The mountain itself is the small white peak in the middle, far behind the water.',
+        'Look at how the foam breaks into little claws. The lines were carved into wood by hand, and the blue is Prussian blue, a pigment that was still new in Japan.',
+        'Because it is a print, many copies were made. They differ a little in color and wear, so no two museums show quite the same wave.',
+      ].flatMap((paragraph, p) => paragraph.split(' ').map((word) => ({ p, word })));
+      pane.root.innerHTML = `
+        <header>Guide<button class="ask" data-do="ask"><span>Ask</span></button></header>
+        <div class="talk" role="region" tabindex="0" aria-label="Conversation"><div><p class="question">What am I looking at in Under the Wave off Kanagawa?</p><div class="answer"></div></div></div>
+        ${pane.withMotion ? `<button class="latest" data-do="latest">${icon('caret-down')}Newest</button>` : ''}`;
+      const [talk, answer, askButton, latest] = ['.talk', '.answer', '.ask', '.latest'].map((s) => pane.find(s));
+      let startedAt = null;
+      let shown = 0;
+      let glide = null;
+      let atEnd = true;
+      let lastTop = 0;
+      const below = () => talk.scrollHeight - talk.clientHeight - talk.scrollTop;
+      const write = () => {
+        const paragraphs = [];
+        for (const { p, word } of ANSWER.slice(0, shown)) (paragraphs[p] ??= []).push(word);
+        answer.innerHTML = paragraphs.map((words) => `<p>${words.join(' ')}</p>`).join('');
+      };
+      const finish = () => { startedAt = null; askButton.firstChild.textContent = 'Ask'; };
+      const travel = (toEnd) => { glide = { from: talk.scrollTop, toEnd, start: clock.now, duration: reducedMotion.matches ? 1 : 280 }; };
+      // A person's own scrolling always wins.
+      for (const type of ['wheel', 'touchstart', 'keydown']) talk.addEventListener(type, () => { glide = null; }, { passive: true });
+      pane.tick = (now) => {
+        if (glide) {
+          const t = Math.min(1, (now - glide.start) / glide.duration);
+          const to = glide.toEnd ? talk.scrollHeight - talk.clientHeight : 0;
+          talk.scrollTop = glide.from + (to - glide.from) * smooth(t);
+          if (t === 1) glide = null;
+        }
+        // Ask before the text grows. Any scroll up leaves the end, and coming close again returns to it.
+        const top = talk.scrollTop;
+        if (below() <= 1 || (below() <= 24 && top > lastTop)) atEnd = true;
+        else if (top < lastTop) atEnd = false;
+        lastTop = top;
+        const follows = !pane.withMotion || (!glide && atEnd);
+        const count = startedAt === null ? shown : Math.min(ANSWER.length, Math.floor((now - startedAt) / 48));
+        if (count !== shown) {
+          shown = count;
+          write();
+          if (follows) {
+            const previous = talk.scrollTop;
+            talk.scrollTop = talk.scrollHeight;
+            const distance = talk.scrollTop - previous;
+            if (distance && pane.moves) pane.run(talk.firstChild, [{ transform: `translateY(${distance}px)` }, { transform: 'none' }], { duration: 160, easing: ENTER });
+          }
+          lastTop = talk.scrollTop;
+          if (shown === ANSWER.length) finish();
+        }
+        if (!pane.withMotion) return;
+        const waiting = !glide && !atEnd && below() > 24;
+        if (waiting === latest.classList.contains('is-shown')) return;
+        latest.classList.toggle('is-shown', waiting);
+        if (pane.moves) { if (waiting) pane.fadeIn(latest, { shift: 6 }); else pane.fadeOut(latest); }
+      };
+      return {
+        ask() {
+          // While it writes, the same button stops it. What is written stays.
+          if (startedAt !== null) return finish();
+          glide = null;
+          shown = 0;
+          write();
+          startedAt = clock.now;
+          askButton.firstChild.textContent = 'Stop';
+          if (pane.moves) pane.press(askButton);
+        },
+        lookUp() { travel(false); },
+        latest() { if (pane.withMotion) travel(true); },
+      };
+    },
+  },
+  {
+    id: 'numbers',
+    title: 'New numbers, same chart',
+    note: 'The total and the bars move from what you just read to the new values. Starting from zero hides the change you wanted to see.',
+    height: 356,
+    before: 'Before, from zero',
+    script: [[300, 'week', 'last'], [2300, 'week', 'this']],
+    length: 4300,
+    build(pane) {
+      const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const WEEKS = { last: [380, 640, 450, 700, 690, 980, 1210], this: [420, 510, 610, 580, 760, 1240, 1130] };
+      const LABELS = { last: 'Last week', this: 'This week' };
+      const MOST = 1300;
+      pane.root.innerHTML = `
+        <header>Visitors<div class="weeks"><i></i>${Object.entries(LABELS).map(([key, label]) => `<button data-do="week" data-with="${key}" aria-pressed="false">${label}</button>`).join('')}</div></header>
+        <p class="total"></p>
+        <div class="chart" role="img">${DAYS.map((day) => `<div><span class="bar"><i></i></span><span class="muted">${day}</span></div>`).join('')}</div>`;
+      const [marker, total, chart] = ['.weeks i', '.total', '.chart'].map((s) => pane.find(s));
+      const bars = pane.all('.bar i');
+      const sum = (values) => values.reduce((a, b) => a + b, 0);
+      let shown = [...WEEKS.this];
+      let run = null;
+      let previous = '';
+      pane.measure = () => { previous = getComputedStyle(marker).transform; };
+      const paint = () => {
+        total.textContent = Math.round(sum(shown)).toLocaleString('en');
+        bars.forEach((bar, i) => { bar.style.transform = `scaleY(${shown[i] / MOST})`; });
+      };
+      const select = (key) => {
+        pane.all('.weeks button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.with === key));
+        marker.style.transform = `translateX(${key === 'this' ? 100 : 0}%)`;
+        // Assistive technology gets the final values, never the ones in between.
+        chart.setAttribute('aria-label', `${LABELS[key]}: ${DAYS.map((day, i) => `${day} ${WEEKS[key][i]}`).join(', ')}`);
+      };
+      select('this');
+      paint();
+      pane.tick = (now) => {
+        if (!run) return;
+        const t = Math.min(1, (now - run.start) / run.duration);
+        const eased = 1 - (1 - t) ** 3;
+        shown = run.to.map((value, i) => run.from[i] + (value - run.from[i]) * eased);
+        paint();
+        if (t === 1) run = null;
+      };
+      return {
+        week(key) {
+          select(key);
+          const to = WEEKS[key];
+          if (reducedMotion.matches) { run = null; shown = [...to]; return paint(); }
+          // From the values on screen, even when the last change is still running.
+          run = pane.withMotion
+            ? { from: shown, to, start: clock.now, duration: 360 }
+            : { from: to.map(() => 0), to, start: clock.now, duration: 1000 };
+          if (pane.moves) pane.run(marker, [{ transform: previous }, { transform: marker.style.transform }], { duration: 200, easing: MOVE });
+        },
+      };
+    },
+  },
+  {
+    id: 'finish',
+    title: 'Finish something',
+    note: 'A rare moment can take a little longer. The last piece lands, the wave spreads from it, and the picture becomes whole. Any tap skips to the end.',
+    height: 420,
+    script: [[300, 'place', '', { x: 58, y: 44 }], [3300, 'again']],
+    length: 4600,
+    build(pane) {
+      const w = work('wave');
+      const LAST = { x: 1, y: 1 };
+      const spots = Array.from({ length: 9 }, (_, i) => ({ x: i % 3, y: Math.floor(i / 3) }));
+      const isLast = ({ x, y }) => x === LAST.x && y === LAST.y;
+      pane.root.innerHTML = `
+        <header>Puzzle<button class="again" data-do="again">Again</button></header>
+        <div class="puzzle">${spots.map((spot) => {
+          const style = `left: ${spot.x * 100 / 3}%; top: ${spot.y * 100 / 3}%; background-position: ${spot.x * 50}% ${spot.y * 50}%`;
+          return isLast(spot) ? `<button class="piece last" style="${style}" data-do="place" aria-label="Place the last piece"></button>` : `<span class="piece" style="${style}"></span>`;
+        }).join('')}<span class="light"><i></i></span></div>
+        <div class="caption"><h4>${w.title}</h4><p class="muted">${w.artist}, ${w.date}</p></div>`;
+      const { root } = pane;
+      const [last, light, again] = ['.last', '.light i', '.again'].map((s) => pane.find(s));
+      // The last piece leads: it is stacked above the others.
+      const pieces = pane.all('.piece').map((element, i) => ({ element, far: Math.hypot(spots[i].x - LAST.x, spots[i].y - LAST.y) }));
+      const caption = pane.all('.caption > *');
+      const TRAY = 'translateY(218%) rotate(-7deg)';
+      const APART = 'scale(.965)';
+      return {
+        place() {
+          if (root.classList.contains('is-done')) return;
+          const focused = pane.hasFocus(last);
+          root.classList.add('is-done');
+          last.inert = true;
+          if (focused) again.focus({ preventScroll: true });
+          if (!pane.moves) return;
+          const landed = 300;
+          pane.run(last, [{ transform: TRAY }, { transform: APART }], { duration: landed, easing: MOVE, onEnd: () => {
+            pieces.forEach(({ element, far }) => pane.run(element, [{ transform: APART }, { transform: 'scale(1.05)', offset: 0.45 }, { transform: 'none' }], { duration: 360, delay: far * 140, easing: 'ease-in-out' }));
+          } });
+          // Until the last piece lands, the others wait where they were.
+          pieces.forEach(({ element }) => { if (element !== last) pane.run(element, [{ transform: APART }, { transform: APART }], { duration: landed }); });
+          pane.run(light, [{ opacity: 0, transform: 'translateX(-100%)' }, { opacity: 1, offset: 0.3 }, { opacity: 0, transform: 'translateX(100%)' }], { duration: 700, delay: landed + 460, easing: 'ease-in-out' });
+          caption.forEach((line, i) => pane.fadeIn(line, { shift: 10, duration: 260, delay: landed + 300 + i * 50 }));
+          pane.fadeIn(again);
+        },
+        again() {
+          if (!root.classList.contains('is-done')) return;
+          const focused = pane.hasFocus(again);
+          root.classList.remove('is-done');
+          last.inert = false;
+          if (focused) last.focus({ preventScroll: true });
+          if (!pane.moves) return;
+          pieces.forEach(({ element }) => pane.run(element, [{ transform: 'none' }, { transform: element === last ? TRAY : APART }], { duration: 260, easing: MOVE }));
+          caption.forEach((line) => pane.fadeOut(line));
+          pane.fadeOut(again);
+        },
+      };
+    },
+  },
+  {
     id: 'lock',
     title: 'Lock',
     note: 'Sometimes the right motion is none. A fade leaves private numbers readable on their way out, so they go at once and only the lock moves.',
@@ -468,6 +799,7 @@ const EXAMPLES = [
 const ANNOUNCE = {
   open: 'Work opened.', back: 'Back to Highlights.', save: 'Saved list updated.', remove: 'Marked as seen.', undo: 'Restored.',
   sort: 'List sorted.', submit: 'Saving.', record: 'Recording changed.', lock: 'Balance visibility changed.',
+  about: 'Details changed.', update: 'Studio list updated.', ask: 'Answer changed.', week: 'Chart updated.', place: 'Puzzle complete.', again: 'Puzzle restarted.',
 };
 
 class Example {
@@ -478,7 +810,8 @@ class Example {
     this.playButton.onclick = () => (this.playing ? this.reset() : this.play());
     section.querySelector('.panes').addEventListener('click', (event) => {
       const button = event.target.closest('[data-do]');
-      if (!button) return;
+      // A tap beside the controls finishes whatever is still moving.
+      if (!button) return this.panes.forEach(settle);
       if (this.playing) this.stop();
       this.perform(button.dataset.do, button.dataset.with);
     });
@@ -501,6 +834,7 @@ class Example {
   // Either side responds for both, so the two can be compared.
   perform(name, argument) {
     for (const pane of this.panes) {
+      pane.measure?.();
       settle(pane);
       pane.actions[name]?.(argument);
     }
@@ -511,9 +845,15 @@ class Example {
     this.playing = true;
     this.playButton.textContent = 'Stop';
     for (const [at, name, argument, offset] of this.definition.script) {
+      if (offset === EVENT) {
+        schedule(this, at, () => this.perform(name, argument));
+        continue;
+      }
       const target = `[data-do="${name}"]${argument ? `[data-with="${argument}"]` : ''}`;
-      schedule(this, at, () => this.panes.forEach((pane) => pane.point(pane.find(target), offset)));
-      schedule(this, at + 420, () => this.panes.forEach((pane) => pane.tap()));
+      // A control that only one side has is only tapped there.
+      const tapped = () => this.panes.filter((pane) => pane.find(target));
+      schedule(this, at, () => tapped().forEach((pane) => pane.point(pane.find(target), offset)));
+      schedule(this, at + 420, () => tapped().forEach((pane) => pane.tap()));
       schedule(this, at + 510, () => this.perform(name, argument));
     }
     schedule(this, this.definition.length, () => this.stop());
