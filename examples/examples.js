@@ -1,0 +1,554 @@
+// Each example is built twice from the same markup: once plain, once with motion.
+// Curves and durations are the defaults from SKILL.md.
+const ENTER = 'cubic-bezier(.22, 1, .36, 1)';
+const MOVE = 'cubic-bezier(.65, 0, .35, 1)';
+const EXIT = 'cubic-bezier(.4, 0, 1, 1)';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Public-domain works from The Metropolitan Museum of Art. See CREDITS.md.
+const WORKS = [
+  { id: 'wave', height: 645, title: 'Under the Wave off Kanagawa', artist: 'Katsushika Hokusai', date: 'ca. 1830–32', medium: 'Woodblock print; ink and color on paper' },
+  { id: 'wheat', height: 752, title: 'Wheat Field with Cypresses', artist: 'Vincent van Gogh', date: '1889', medium: 'Oil on canvas' },
+  { id: 'northeaster', height: 655, title: 'Northeaster', artist: 'Winslow Homer', date: '1895; reworked by 1901', medium: 'Oil on canvas' },
+  { id: 'harvesters', height: 705, title: 'The Harvesters', artist: 'Pieter Bruegel the Elder', date: '1565', medium: 'Oil on oak' },
+  { id: 'irises', height: 762, title: 'Irises', artist: 'Vincent van Gogh', date: '1890', medium: 'Oil on canvas' },
+  { id: 'venice', height: 716, title: 'Venice, from the Porch of Madonna della Salute', artist: 'Joseph Mallord William Turner', date: 'ca. 1835', medium: 'Oil on canvas' },
+];
+const work = (id) => WORKS.find((w) => w.id === id);
+
+const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`;
+const toggle = (action, w, label, off, on, pressed) =>
+  `<button class="icon-button" data-do="${action}" data-with="${w.id}" aria-label="${label} ${w.title}" aria-pressed="${pressed}">
+    <span class="off">${icon(off)}</span><span class="on">${icon(on)}</span>
+  </button>`;
+const workRow = (w, button) =>
+  `<div class="row" data-row="${w.id}"><img src="art/${w.id}.jpg" alt=""><p><b>${w.title}</b><span class="muted">${w.artist}</span></p>${button}</div>`;
+
+class Pane {
+  constructor(root, withMotion) {
+    this.root = root;
+    this.withMotion = withMotion;
+    this.spot = null;
+  }
+  get moves() { return this.withMotion && !reducedMotion.matches; }
+  find(selector) { return this.root.querySelector(selector); }
+  all(selector) { return [...this.root.querySelectorAll(selector)]; }
+  hasFocus(element) { return element.contains(document.activeElement); }
+  box(element) {
+    const outer = this.root.getBoundingClientRect();
+    const inner = element.getBoundingClientRect();
+    return { x: inner.left - outer.left - 1, y: inner.top - outer.top - 1, w: inner.width, h: inner.height };
+  }
+  run(element, keyframes, options) { animate(this, element, keyframes, options); }
+  job(delay, run) { schedule(this, delay, run, { job: true }); }
+  fadeIn(element, options = {}) {
+    const { shift = 0, ...rest } = options;
+    this.run(element, [{ opacity: 0, transform: `translateY(${shift}px)` }, { opacity: 1, transform: 'none' }], { duration: 160, easing: ENTER, ...rest });
+  }
+  // For something already hidden by its class: keep it on screen just long enough to leave.
+  fadeOut(element, duration = 100) {
+    this.run(element, [{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0 }], { duration, easing: EXIT });
+  }
+  press(element, scale = 0.97) {
+    this.run(element, [{ transform: 'none' }, { transform: `scale(${scale})`, offset: 0.45 }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  }
+  // FLIP: change the layout, then animate each element from where it was.
+  reflow(elements, change, { duration = 240, stagger = 0 } = {}) {
+    const before = elements.map((el) => el.getBoundingClientRect().top);
+    change();
+    if (!this.moves) return;
+    elements.forEach((el, i) => {
+      const distance = before[i] - el.getBoundingClientRect().top;
+      if (distance) this.run(el, [{ transform: `translateY(${distance}px)` }, { transform: 'none' }], { duration, delay: i * stagger, easing: MOVE });
+    });
+  }
+
+  // The touch point in the scripted playback
+  point(element, offset) {
+    if (!this.touch) {
+      this.root.insertAdjacentHTML('beforeend', '<span class="touch"><i></i></span>');
+      this.touch = this.root.lastElementChild;
+    }
+    const b = this.box(element);
+    const to = { x: b.x + (offset?.x ?? b.w / 2), y: b.y + (offset?.y ?? b.h / 2) };
+    const from = this.spot ?? { x: to.x, y: to.y + 40 };
+    const at = (p) => `translate(${p.x}px, ${p.y}px)`;
+    this.spot = to;
+    this.touch.style.cssText = `visibility: visible; transform: ${at(to)}`;
+    animate(null, this.touch, [{ transform: at(from), opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: at(to), opacity: 1 }], { duration: 400, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+  }
+  tap() {
+    animate(null, this.touch.firstChild, [{ transform: 'none' }, { transform: 'scale(.7)', offset: 0.4 }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    animate(null, this.touch, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, delay: 200, onEnd: () => { this.touch.style.visibility = 'hidden'; } });
+  }
+}
+
+// A uniform scale plus a clip takes a cropped thumbnail to the full picture without distorting it.
+function growFrom(small, large, radius) {
+  const scale = Math.max(small.w / large.w, small.h / large.h);
+  const cropX = (large.w - small.w / scale) / 2;
+  const cropY = (large.h - small.h / scale) / 2;
+  return {
+    transform: `translate(${small.x - large.x - cropX * scale}px, ${small.y - large.y - cropY * scale}px) scale(${scale})`,
+    clipPath: `inset(${cropY}px ${cropX}px round ${radius / scale}px)`,
+  };
+}
+const FULL_SIZE = { transform: 'none', clipPath: 'inset(0px 0px round 0px)' };
+
+const EXAMPLES = [
+  {
+    id: 'open',
+    title: 'Open and go back',
+    note: 'The picture you tapped becomes the picture you get, and returns to its place in the grid.',
+    height: 472,
+    script: [[200, 'open', 'northeaster', { x: 90, y: 74 }], [2500, 'back']],
+    length: 4300,
+    build(pane) {
+      pane.root.innerHTML = `
+        <header><button class="back" data-do="back" aria-label="Back to Highlights">${icon('caret-left')}</button><span class="title">Highlights</span></header>
+        <div class="grid">${WORKS.map((w) => `<button data-do="open" data-with="${w.id}" aria-label="Open ${w.title}"><img src="art/${w.id}.jpg" alt=""></button>`).join('')}</div>
+        <div class="detail"><img alt="" width="960" decoding="sync" style="height: auto"><h4></h4><p></p><p class="muted"></p></div>`;
+      const { root } = pane;
+      const [title, back, grid, picture] = ['.title', '.back', '.grid', '.detail img'].map((s) => pane.find(s));
+      const text = pane.all('.detail h4, .detail p');
+      const tile = (id) => pane.find(`[data-with="${id}"]`);
+      let current = null;
+      return {
+        open(id) {
+          if (current) return;
+          current = id;
+          const w = work(id);
+          const focused = pane.hasFocus(tile(id));
+          picture.height = w.height;
+          picture.src = `art/${id}.jpg`;
+          [w.title, `${w.artist}, ${w.date}`, w.medium].forEach((line, i) => { text[i].textContent = line; });
+          root.classList.add('is-open');
+          const hideGrid = () => { grid.style.visibility = 'hidden'; };
+          if (pane.moves) {
+            const from = growFrom(pane.box(tile(id)), pane.box(picture), 4);
+            // Hide the thumbnail, not its button: a hidden button cannot take focus back.
+            const thumbnail = tile(id).firstChild;
+            thumbnail.style.visibility = 'hidden';
+            pane.run(picture, [from, FULL_SIZE], { duration: 300, easing: MOVE, onEnd: () => { thumbnail.style.visibility = ''; } });
+            pane.run(grid, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: EXIT, onEnd: hideGrid });
+            pane.run(title, [{ transform: 'none' }, { transform: 'translateX(22px)' }], { duration: 240, easing: MOVE });
+            pane.fadeIn(back, { delay: 120 });
+            text.forEach((line, i) => pane.fadeIn(line, { shift: 8, duration: 220, delay: 170 + i * 40 }));
+          } else {
+            hideGrid();
+          }
+          if (focused) back.focus({ preventScroll: true });
+        },
+        back() {
+          if (!current) return;
+          const from = tile(current);
+          const focused = pane.hasFocus(back);
+          current = null;
+          grid.style.visibility = '';
+          if (pane.moves) {
+            const target = growFrom(pane.box(from), pane.box(picture), 4);
+            root.classList.replace('is-open', 'is-leaving');
+            from.firstChild.style.visibility = 'hidden';
+            pane.run(picture, [FULL_SIZE, target], { duration: 260, easing: MOVE, onEnd: () => { root.classList.remove('is-leaving'); from.firstChild.style.visibility = ''; } });
+            text.forEach((line) => pane.run(line, [{ opacity: 1 }, { opacity: 0, offset: 0.35 }, { opacity: 0 }], { duration: 260 }));
+            pane.run(title, [{ transform: 'translateX(22px)' }, { transform: 'none' }], { duration: 240, easing: MOVE });
+            pane.fadeOut(back);
+            pane.run(grid, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 100, easing: ENTER });
+          } else {
+            root.classList.remove('is-open');
+          }
+          if (focused) from.focus({ preventScroll: true });
+        },
+      };
+    },
+  },
+  {
+    id: 'save',
+    title: 'Save',
+    note: 'The bookmark goes where it will be kept. The count changes when it arrives, not before.',
+    height: 401,
+    script: [[200, 'save', 'northeaster']],
+    length: 2500,
+    build(pane) {
+      const saved = new Set(['wheat']);
+      pane.root.innerHTML = `
+        <header>Highlights</header>
+        ${WORKS.slice(0, 4).map((w) => workRow(w, toggle('save', w, 'Save', 'bookmark', 'bookmark-fill', saved.has(w.id)))).join('')}
+        <div class="tabs"><div class="current"><span>${icon('images-fill')}</span>Browse</div><div><span class="destination">${icon('bookmark')}</span>Saved <span class="count"></span></div></div>`;
+      const count = pane.find('.count');
+      const destination = pane.find('.destination');
+      const showCount = () => { count.innerHTML = `<span>${saved.size}</span>`; };
+      showCount();
+      const rollCount = (from, up) => {
+        const direction = up ? 1 : -1;
+        showCount();
+        count.insertAdjacentHTML('beforeend', `<span>${from}</span>`);
+        const [next, old] = count.children;
+        pane.run(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-6 * direction}px)` }], { duration: 90, easing: EXIT, onEnd: () => old.remove() });
+        pane.fadeIn(next, { shift: 6 * direction, delay: 40 });
+      };
+      return {
+        save(id) {
+          const button = pane.find(`[data-with="${id}"]`);
+          const adding = !saved.has(id);
+          const previous = saved.size;
+          if (adding) saved.add(id); else saved.delete(id);
+          button.setAttribute('aria-pressed', adding);
+          if (!pane.moves) return showCount();
+          pane.press(button, 0.88);
+          if (!adding) return rollCount(previous, false);
+
+          const start = pane.box(button);
+          const end = pane.box(destination.firstChild);
+          pane.root.insertAdjacentHTML('beforeend', `<span class="flying"><span>${icon('bookmark-fill')}</span></span>`);
+          const flying = pane.root.lastElementChild;
+          // Two curves, one per axis, bend the path a little.
+          pane.run(flying, [{ transform: `translateX(${start.x + start.w / 2}px)` }, { transform: `translateX(${end.x + end.w / 2}px)` }], {
+            duration: 320, delay: 60, easing: 'cubic-bezier(.3, 0, .7, 1)',
+            onEnd: () => {
+              flying.remove();
+              rollCount(previous, true);
+              pane.run(destination, [{ transform: 'none' }, { transform: 'scale(1.16)', offset: 0.4 }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+            },
+          });
+          pane.run(flying.firstChild, [{ transform: `translateY(${start.y + start.h / 2}px)` }, { transform: `translateY(${end.y + end.h / 2}px)` }], { duration: 320, delay: 60, easing: MOVE });
+        },
+      };
+    },
+  },
+  {
+    id: 'remove',
+    title: 'Remove and undo',
+    note: 'The row confirms, leaves, and the others close the gap. Undo opens the same gap again.',
+    height: 401,
+    script: [[200, 'remove', 'irises'], [2300, 'undo']],
+    length: 4000,
+    build(pane) {
+      const list = ['venice', 'irises', 'harvesters', 'northeaster'].map(work);
+      pane.root.innerHTML = `
+        <header>To see</header>
+        <div class="list">${list.map((w) => workRow(w, toggle('remove', w, 'Mark as seen:', 'circle', 'check-circle-fill', false))).join('')}</div>
+        <div class="notice"><span>Marked as seen</span><button data-do="undo">Undo</button></div>`;
+      const listElement = pane.find('.list');
+      const notice = pane.find('.notice');
+      const undoButton = pane.find('.notice button');
+      const rows = () => [...listElement.children];
+      let removed = null;
+      return {
+        remove(id) {
+          const row = pane.find(`[data-row="${id}"]`);
+          if (!row) return;
+          const button = row.querySelector('button');
+          button.setAttribute('aria-pressed', true);
+          const take = () => {
+            const focused = pane.hasFocus(row);
+            const below = rows().slice(rows().indexOf(row) + 1);
+            removed = { row, next: row.nextSibling };
+            pane.reflow(below, () => row.remove(), { stagger: 30 });
+            const wasShown = notice.classList.contains('is-shown');
+            notice.classList.add('is-shown');
+            if (pane.moves && !wasShown) pane.fadeIn(notice, { shift: 8, duration: 200 });
+            if (focused) undoButton.focus({ preventScroll: true });
+          };
+          if (!pane.moves) return take();
+          pane.press(button, 0.88);
+          pane.run(button.querySelector('.on'), [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: ENTER });
+          schedule(pane, 280, () => pane.run(row, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: EXIT, onEnd: take }));
+        },
+        undo() {
+          if (!removed) return;
+          const { row, next } = removed;
+          const focused = pane.hasFocus(notice);
+          removed = null;
+          row.querySelector('button').setAttribute('aria-pressed', false);
+          // Opening a gap, the last row leads, so no row runs into the next.
+          const below = next ? rows().slice(rows().indexOf(next)).reverse() : [];
+          pane.reflow(below, () => listElement.insertBefore(row, next), { stagger: 30 });
+          notice.classList.remove('is-shown');
+          if (pane.moves) {
+            pane.run(row, [{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: 120, easing: ENTER });
+            pane.fadeOut(notice);
+          }
+          if (focused) row.querySelector('button').focus({ preventScroll: true });
+        },
+      };
+    },
+  },
+  {
+    id: 'sort',
+    title: 'Sort',
+    note: 'The menu opens from its button. The rows travel, so you can follow the one you were reading.',
+    height: 392,
+    script: [[200, 'menu'], [1300, 'sort', 'name', { x: 50, y: 20 }], [3100, 'menu'], [4100, 'sort', 'height', { x: 50, y: 20 }]],
+    length: 6000,
+    build(pane) {
+      const PEAKS = [['Everest', 8849, 1953], ['K2', 8611, 1954], ['Kangchenjunga', 8586, 1955], ['Lhotse', 8516, 1956], ['Makalu', 8485, 1955], ['Cho Oyu', 8188, 1954], ['Dhaulagiri I', 8167, 1960], ['Manaslu', 8163, 1956]];
+      const ORDERS = {
+        height: ['Height', (a, b) => b[1] - a[1]],
+        name: ['Name', (a, b) => a[0].localeCompare(b[0])],
+        year: ['First climbed', (a, b) => a[2] - b[2] || b[1] - a[1]],
+      };
+      pane.root.innerHTML = `
+        <header>Highest mountains<button class="menu-button" data-do="menu" aria-haspopup="menu" aria-expanded="false"><span>Height</span>${icon('caret-down')}</button></header>
+        <div class="menu" role="menu">${Object.entries(ORDERS).map(([key, [label]]) => `<button role="menuitemradio" aria-checked="${key === 'height'}" data-do="sort" data-with="${key}">${label}${icon('check')}</button>`).join('')}</div>
+        <ul class="table">${PEAKS.map(([name, height, year]) => `<li><b>${name}</b><span>${height.toLocaleString('en')} m</span><span class="muted">${year}</span></li>`).join('')}</ul>`;
+      const trigger = pane.find('.menu-button');
+      const menu = pane.find('.menu');
+      const table = pane.find('.table');
+      const rows = pane.all('.table li');
+      const setMenu = (open) => {
+        const inside = pane.hasFocus(menu) || pane.hasFocus(trigger);
+        menu.classList.toggle('is-shown', open);
+        trigger.setAttribute('aria-expanded', open);
+        if (pane.moves && open) pane.run(menu, [{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: ENTER });
+        if (pane.moves && !open) pane.fadeOut(menu, 90);
+        if (inside) (open ? menu.querySelector('[aria-checked="true"]') : trigger).focus({ preventScroll: true });
+      };
+      const isOpen = () => menu.classList.contains('is-shown');
+      return {
+        menu() { setMenu(!isOpen()); },
+        dismiss() { if (isOpen()) setMenu(false); },
+        sort(key) {
+          if (!isOpen()) return;
+          const [label, compare] = ORDERS[key];
+          const order = PEAKS.map((peak, i) => ({ peak, row: rows[i] })).sort((a, b) => compare(a.peak, b.peak));
+          setMenu(false);
+          pane.all('.menu button').forEach((b) => b.setAttribute('aria-checked', b.dataset.with === key));
+          trigger.firstChild.textContent = label;
+          if (pane.moves) pane.fadeIn(trigger.firstChild);
+          pane.reflow(rows, () => table.append(...order.map((o) => o.row)), { duration: 320 });
+        },
+      };
+    },
+  },
+  {
+    id: 'submit',
+    title: 'Save changes, and fail',
+    note: 'Pending, failed and saved each look different. The button keeps its size, the error makes room for itself, and your text stays.',
+    height: 366,
+    script: [[200, 'submit'], [3000, 'submit']],
+    length: 6200,
+    build(pane) {
+      pane.root.innerHTML = `
+        <header>Edit label</header>
+        <div class="form">
+          <label class="field"><span>Title</span><input value="Northeaster"></label>
+          <label class="field"><span>Wall text</span><textarea rows="2">Winslow Homer, 1895; reworked by 1901. Oil on canvas.</textarea></label>
+          <p class="problem">${icon('warning')}<span>Couldn’t save. Your changes are still here.</span></p>
+          <button class="submit" data-do="submit"><span>Save</span></button>
+        </div>`;
+      const button = pane.find('.submit');
+      const problem = pane.find('.problem');
+      let state = 'ready';
+      let attempts = 0;
+      const show = (html) => {
+        const old = button.firstElementChild;
+        button.insertAdjacentHTML('afterbegin', `<span>${html}</span>`);
+        if (!pane.moves) return old.remove();
+        pane.run(old, [{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: EXIT, onEnd: () => old.remove() });
+        pane.fadeIn(button.firstElementChild, { delay: 60 });
+      };
+      const setProblem = (shown) => {
+        pane.reflow([button], () => pane.root.classList.toggle('has-problem', shown), { duration: 200 });
+        if (shown && pane.moves) pane.fadeIn(problem, { delay: 80, duration: 180 });
+      };
+      pane.tick = (now) => {
+        const spinner = button.querySelector('.spinner');
+        if (spinner && !reducedMotion.matches) spinner.style.transform = `rotate(${(now * 0.45) % 360}deg)`;
+      };
+      return {
+        submit() {
+          if (state === 'saving' || state === 'saved') return;
+          state = 'saving';
+          attempts += 1;
+          if (pane.moves) pane.press(button);
+          show(`<span class="spinner">${icon('spinner')}</span>Saving`);
+          pane.job(1100, () => {
+            settle(pane);
+            // In this simulation every first attempt fails.
+            state = attempts % 2 ? 'failed' : 'saved';
+            setProblem(state === 'failed');
+            show(state === 'failed' ? 'Try again' : `${icon('check')}Saved`);
+            if (state === 'saved') pane.job(1800, () => { settle(pane); state = 'ready'; show('Save'); });
+          });
+        },
+      };
+    },
+  },
+  {
+    id: 'record',
+    title: 'Record and stop',
+    note: 'One control, two states. The circle turns into the stop button, and the recording lands at the top of the list.',
+    height: 328,
+    script: [[200, 'record'], [2900, 'record']],
+    length: 4800,
+    build(pane) {
+      const BARS = 18;
+      pane.root.innerHTML = `
+        <header>Voice memos</header>
+        <ul class="memos"><li><b>Notes on Northeaster</b><span class="muted">1:12</span></li><li><b>Audio guide, second take</b><span class="muted">3:40</span></li><li><b>Audio guide, first take</b><span class="muted">3:58</span></li></ul>
+        <div class="recorder"><span class="elapsed">0:00</span><button class="record" data-do="record" aria-label="Record"><i></i></button><span class="level">${'<i></i>'.repeat(BARS)}</span></div>`;
+      const { root } = pane;
+      const list = pane.find('.memos');
+      const button = pane.find('.record');
+      const [elapsed, level] = [pane.find('.elapsed'), pane.find('.level')];
+      const bars = [...level.children];
+      let startedAt = null;
+      const loudness = (n) => (n < 0 ? 0.08 : 0.16 + 0.8 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1)));
+      const clockText = () => { const s = Math.floor((clock.now - startedAt) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+      pane.tick = () => {
+        if (startedAt === null) return;
+        elapsed.textContent = clockText();
+        const sample = Math.floor((clock.now - startedAt) / 70);
+        if (!reducedMotion.matches) bars.forEach((bar, i) => { bar.style.transform = `scaleY(${loudness(sample - BARS + 1 + i)})`; });
+      };
+      const CIRCLE = { transform: 'none', borderRadius: '50%' };
+      const SQUARE = { transform: 'scale(.52)', borderRadius: '22%' };
+      return {
+        record() {
+          const starting = startedAt === null;
+          const length = starting ? '' : clockText();
+          startedAt = starting ? clock.now : null;
+          root.classList.toggle('is-recording', starting);
+          button.setAttribute('aria-label', starting ? 'Stop' : 'Record');
+          if (starting) pane.tick();
+          if (pane.moves) {
+            pane.press(button, 0.95);
+            pane.run(button.firstChild, starting ? [CIRCLE, SQUARE] : [SQUARE, CIRCLE], { duration: 220, easing: MOVE });
+            for (const el of [elapsed, level]) {
+              if (starting) pane.fadeIn(el, { delay: 60 }); else pane.fadeOut(el);
+            }
+          }
+          if (starting) return;
+          const older = [...list.children];
+          pane.reflow(older, () => list.insertAdjacentHTML('afterbegin', `<li><b>New recording</b><span class="muted">${length}</span></li>`), { duration: 260 });
+          if (pane.moves) pane.run(list.firstChild, [{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: 120, easing: ENTER });
+        },
+      };
+    },
+  },
+  {
+    id: 'lock',
+    title: 'Lock',
+    note: 'Sometimes the right motion is none. A fade leaves private numbers readable on their way out, so they go at once and only the lock moves.',
+    height: 230,
+    before: 'Before, with a fade',
+    script: [[200, 'lock'], [2100, 'lock']],
+    length: 3700,
+    build(pane) {
+      const ACCOUNTS = [['Everyday', '4,218.50'], ['Savings', '12,900.00'], ['Travel', '640.25']];
+      pane.root.innerHTML = `
+        <header>Accounts<button class="icon-button" data-do="lock" aria-label="Hide balances" aria-pressed="false"><span class="off">${icon('lock-open')}</span><span class="on">${icon('lock-fill')}</span></button></header>
+        <ul class="accounts">${ACCOUNTS.map(([name, amount]) => `<li><span>${name}</span><b>${amount}</b></li>`).join('')}</ul>`;
+      const button = pane.find('button');
+      const amounts = pane.all('.accounts b');
+      const fades = !pane.withMotion && !reducedMotion.matches;
+      let locked = false;
+      const fill = () => amounts.forEach((el, i) => { el.textContent = locked ? '••••••' : ACCOUNTS[i][1]; });
+      return {
+        lock() {
+          locked = !locked;
+          button.setAttribute('aria-pressed', locked);
+          button.setAttribute('aria-label', locked ? 'Show balances' : 'Hide balances');
+          if (fades && locked) {
+            amounts.forEach((el, i) => pane.run(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 500, onEnd: i ? undefined : fill }));
+            return;
+          }
+          fill();
+          if (!pane.moves) return;
+          pane.press(button, 0.9);
+          pane.run(button.querySelector(locked ? '.on' : '.off'), [{ opacity: 0, transform: 'translateY(-3px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: ENTER });
+          if (!locked) amounts.forEach((el) => pane.run(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: ENTER }));
+        },
+      };
+    },
+  },
+];
+
+const ANNOUNCE = {
+  open: 'Work opened.', back: 'Back to Highlights.', save: 'Saved list updated.', remove: 'Marked as seen.', undo: 'Restored.',
+  sort: 'List sorted.', submit: 'Saving.', record: 'Recording changed.', lock: 'Balance visibility changed.',
+};
+
+class Example {
+  constructor(definition, section) {
+    this.definition = definition;
+    this.section = section;
+    this.playButton = section.querySelector('.play');
+    this.playButton.onclick = () => (this.playing ? this.reset() : this.play());
+    section.querySelector('.panes').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-do]');
+      if (!button) return;
+      if (this.playing) this.stop();
+      this.perform(button.dataset.do, button.dataset.with);
+    });
+    this.reset();
+  }
+  reset() {
+    this.stop();
+    for (const pane of this.panes ?? []) {
+      forget(pane);
+      clock.tickers.delete(pane.tick);
+    }
+    this.panes = [...this.section.querySelectorAll('.app')].map((root, i) => {
+      root.className = 'app';
+      const pane = new Pane(root, i === 1);
+      pane.actions = this.definition.build(pane);
+      if (pane.tick) clock.tickers.add(pane.tick);
+      return pane;
+    });
+  }
+  // Either side responds for both, so the two can be compared.
+  perform(name, argument) {
+    for (const pane of this.panes) {
+      settle(pane);
+      pane.actions[name]?.(argument);
+    }
+    if (ANNOUNCE[name]) document.querySelector('#status').textContent = ANNOUNCE[name];
+  }
+  play() {
+    this.reset();
+    this.playing = true;
+    this.playButton.textContent = 'Stop';
+    for (const [at, name, argument, offset] of this.definition.script) {
+      const target = `[data-do="${name}"]${argument ? `[data-with="${argument}"]` : ''}`;
+      schedule(this, at, () => this.panes.forEach((pane) => pane.point(pane.find(target), offset)));
+      schedule(this, at + 420, () => this.panes.forEach((pane) => pane.tap()));
+      schedule(this, at + 510, () => this.perform(name, argument));
+    }
+    schedule(this, this.definition.length, () => this.stop());
+  }
+  stop() {
+    forget(this);
+    this.playing = false;
+    this.playButton.textContent = 'Play';
+    for (const { touch } of this.panes ?? []) if (touch) touch.style.visibility = 'hidden';
+  }
+}
+
+document.querySelector('#examples').innerHTML = EXAMPLES.map(({ id, title, note, height, before = 'Before' }) => `
+  <section class="example" id="${id}" style="--height: ${height}px">
+    <header><div><h2>${title}</h2><p>${note}</p></div><button class="control play" aria-label="Play or stop: ${title}">Play</button></header>
+    <div class="panes">
+      <div class="pane"><h3>${before}</h3><div class="app"></div></div>
+      <div class="pane"><h3>After</h3><div class="app"></div></div>
+    </div>
+  </section>`).join('');
+const examples = Object.fromEntries(EXAMPLES.map((e) => [e.id, new Example(e, document.getElementById(e.id))]));
+
+document.querySelector('#slow').onclick = ({ currentTarget }) => {
+  clock.rate = clock.rate === 1 ? 0.25 : 1;
+  currentTarget.setAttribute('aria-pressed', clock.rate !== 1);
+};
+document.addEventListener('keydown', ({ key }) => { if (key === 'Escape') examples.sort.perform('dismiss'); });
+reducedMotion.addEventListener('change', () => Object.values(examples).forEach((e) => e.reset()));
+
+// Open index.html#step to stop the clock and move it by hand with advance(ms).
+if (location.hash !== '#step') {
+  let last = performance.now();
+  requestAnimationFrame(function frame(now) {
+    advance(Math.min(50, now - last) * clock.rate);
+    last = now;
+    requestAnimationFrame(frame);
+  });
+}
