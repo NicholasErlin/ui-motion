@@ -1,6 +1,6 @@
 ---
 name: ui-motion
-description: Design, audit, prototype, or implement purposeful UI motion for web, desktop, and mobile products. Use for micro-interactions, motion systems, tactile component feedback, shared element transitions, gestures and interruptible motion, lists that update live, page transitions, streaming text, animated numbers and charts, celebrations and reveals, reduced motion, motion testing, interactive animation playgrounds, or illustrated app states and characters. Use for product interactions rather than general visual redesign, film, or game animation.
+description: Design, audit, prototype, or implement purposeful UI motion for web, desktop, and mobile products. Use for micro-interactions, motion systems, tactile component feedback, shared element transitions, opening a card into its page, gestures and interruptible motion, lists that update live, page transitions, streaming text, animated numbers and charts, celebrations and reveals, reduced motion, motion testing, interactive animation playgrounds, or illustrated app states and characters. Use for product interactions rather than general visual redesign, film, or game animation.
 ---
 
 # UI motion
@@ -23,6 +23,7 @@ This page is enough for ordinary controls. Open a guide only when the task touch
 | --- | --- |
 | [Changing course](references/changing-course.md) | Anything that can be tapped again, reversed, dragged or swiped, or that follows a moving target |
 | [Lists, pages and windows](references/lists-and-pages.md) | Rows that move or update live, page and tab changes, sections that open, panels that change size |
+| [From card to page](references/page-to-page.md) | A card or picture that opens into its own page and folds back, previous and next |
 | [Live content](references/live-content.md) | Text that is being written, numbers, charts, meters, loading |
 | [Big moments](references/big-moments.md) | Celebrations, reveals, sound and vibration, story pages, pixel art |
 | [Illustrated motion](references/illustrated-motion.md) | Characters, painted poses, sprite sheets |
@@ -57,6 +58,7 @@ Match the existing system first. If it has no scale, use these opening values an
 | 120–180 ms | Toggle, icon swap, status, menu |
 | 180–240 ms | Panel, sheet, overlay, local reveal |
 | 240–320 ms | Shared object, list reorder, coordinated layout |
+| 340–440 ms | A card that opens into its whole page, and back |
 | 320–500 ms | Occasional expressive gesture |
 | 900 ms | Highlight on something new, fading in place |
 | 1–8 s | Rare celebration, always skippable |

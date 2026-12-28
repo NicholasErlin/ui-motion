@@ -63,6 +63,7 @@ function followList(list, change, { duration = 260, most = 40 } = {}) {
 - Keep the navigation still. When someone switches tabs inside a page, the page header stays too, and only the tab's body changes.
 - Leave faster than you arrive. Try 120 ms out and 200 ms in, with 6 px of travel.
 - In a pager or carousel, let the new page come from the side the person is heading for.
+- When the pressed card becomes the top of the new page, let it travel there. See [From card to page](page-to-page.md).
 
 With view transitions, name the part that changes and leave the root out, or the whole window cross-fades. Let clicks through, or the page ignores them until the transition ends.
 

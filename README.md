@@ -13,7 +13,7 @@ An agent skill for the movements in a product: a press, a save, a panel opening,
 
 ## Before and after
 
-Twelve moments, each shown twice with the same taps. On the left, the change just happens, or moves in a way that gets in the way. On the right, it follows the skill's rules and timings.
+Thirteen moments, each shown twice with the same taps. On the left, the change just happens, or moves in a way that gets in the way. On the right, it follows the skill's rules and timings.
 
 ### Open and go back
 
@@ -30,6 +30,23 @@ Here is that opening, frame by frame:
 
 <p align="center">
   <img src="docs/assets/open-frames.webp" alt="Opening a painting at the tap, 60, 120, 180 and 240 milliseconds, and settled. Before, the detail page is there from the first frame. After, the painting grows out of the grid while the other pictures fade, then the title and artist appear." width="100%">
+</p>
+
+### One page into the next
+
+The whole page grows out of the card in 440 ms, then fills in from top to bottom. Press Back halfway and it turns around. The list is where you left it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/page-still.webp">
+    <img src="docs/assets/page.webp" alt="Two copies of a museum app with a scrolled list of rooms. Before, tapping a room swaps the page, and going back starts the list at the top again. After, the tapped card grows into the banner of its page and the contents follow from top to bottom. Next changes the picture in place while the words move aside. Back folds the banner into its card in the same scrolled list, also when Back is tapped halfway." width="100%">
+  </picture>
+</p>
+
+Here is that opening, frame by frame:
+
+<p align="center">
+  <img src="docs/assets/page-frames.webp" alt="Opening a room at the tap, 110, 220, 330 and 440 milliseconds, and settled. Before, the page is complete from the first frame. After, the other cards fade while the tapped one travels up, its new title appears on the way, and the contents arrive below it from top to bottom." width="100%">
 </p>
 
 ### Save
@@ -199,6 +216,7 @@ These are the starting values when a project has none of its own. If it does, th
 | 120–180 ms | Toggle, icon swap, status, menu |
 | 180–240 ms | Panel, sheet, overlay, local reveal |
 | 240–320 ms | Shared object, list reorder, coordinated layout |
+| 340–440 ms | A card that opens into its whole page, and back |
 | 320–500 ms | Occasional expressive gesture |
 | 900 ms | Highlight on something new, fading in place |
 | 1–8 s | Rare celebration, always skippable |
@@ -217,9 +235,10 @@ These are the starting values when a project has none of its own. If it does, th
 | File | What it is |
 | --- | --- |
 | [`SKILL.md`](SKILL.md) | The skill itself |
-| [`references/`](references) | Seven guides the agent opens only when the task needs them |
+| [`references/`](references) | Eight guides the agent opens only when the task needs them |
 | · [`changing-course.md`](references/changing-course.md) | Interrupting, reversing, following and gestures |
 | · [`lists-and-pages.md`](references/lists-and-pages.md) | Live lists, page changes, sections and resizing panels |
+| · [`page-to-page.md`](references/page-to-page.md) | A card that opens into its page, the way back, previous and next |
 | · [`live-content.md`](references/live-content.md) | Streaming text, numbers, charts, meters and loading |
 | · [`big-moments.md`](references/big-moments.md) | Celebrations, reveals, sound, vibration and story pages |
 | · [`illustrated-motion.md`](references/illustrated-motion.md) | Painted characters, pose sets and keeping them alive |
@@ -228,7 +247,7 @@ These are the starting values when a project has none of its own. If it does, th
 | [`assets/playground.html`](assets/playground.html) | The preview player the agent copies and fills with your components |
 | [`assets/motion-check.js`](assets/motion-check.js) | Finds jumps, dropped frames and endless animations in a running page |
 | [`agents/openai.yaml`](agents/openai.yaml) | Name and default prompt for Codex |
-| [`examples/`](examples) | The twelve comparisons above, to try yourself |
+| [`examples/`](examples) | The thirteen comparisons above, to try yourself |
 
 ## Credits
 

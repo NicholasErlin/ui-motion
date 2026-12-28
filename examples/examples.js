@@ -16,6 +16,16 @@ const WORKS = [
 ];
 const work = (id) => WORKS.find((w) => w.id === id);
 
+// The rooms of a made-up museum, one for each picture.
+const ROOMS = [
+  { id: 'wave', name: 'Prints', floor: 'Ground floor', works: 24, minutes: 25, talk: '11:00', text: 'Works on paper, kept in low light. Give your eyes a minute before you start.' },
+  { id: 'wheat', name: 'Fields', floor: 'Ground floor', works: 16, minutes: 20, talk: '11:30', text: 'Stand close to see how thick the paint is. Then step back until it turns into wind.' },
+  { id: 'northeaster', name: 'The sea', floor: 'First floor', works: 14, minutes: 20, talk: '14:30', text: 'Rock, spray and a heavy sky. The bench in the middle is the best place to look.' },
+  { id: 'harvesters', name: 'Harvest', floor: 'First floor', works: 9, minutes: 15, talk: '15:00', text: 'A long summer day in the wheat, with lunch under the tree. Look for the ships far away.' },
+  { id: 'irises', name: 'Flowers', floor: 'Second floor', works: 11, minutes: 15, talk: '15:30', text: 'Cut flowers, painted before they could fade. The fresh ones by the window change every week.' },
+  { id: 'venice', name: 'Cities', floor: 'Second floor', works: 18, minutes: 25, talk: '16:15', text: 'Water, boats and towers in bright light. This is the quietest room in the morning.' },
+];
+
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`;
 const toggle = (action, w, label, off, on, pressed) =>
   `<button class="icon-button" data-do="${action}" data-with="${w.id}" aria-label="${label} ${w.title}" aria-pressed="${pressed}">
@@ -63,23 +73,24 @@ class Pane {
     });
   }
 
-  // The touch point in the scripted playback
+  // The touch point in the scripted playback. A second finger appears while the first is still leaving.
   point(element, offset) {
-    if (!this.touch) {
+    if (!this.touch || offset?.second) {
       this.root.insertAdjacentHTML('beforeend', '<span class="touch"><i></i></span>');
       this.touch = this.root.lastElementChild;
     }
     const b = this.box(element);
     const to = { x: b.x + (offset?.x ?? b.w / 2), y: b.y + (offset?.y ?? b.h / 2) };
-    const from = this.spot ?? { x: to.x, y: to.y + 40 };
+    const from = offset?.second ? to : this.spot ?? { x: to.x, y: to.y + 40 };
     const at = (p) => `translate(${p.x}px, ${p.y}px)`;
     this.spot = to;
     this.touch.style.cssText = `visibility: visible; transform: ${at(to)}`;
-    animate(null, this.touch, [{ transform: at(from), opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: at(to), opacity: 1 }], { duration: 400, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+    animate(null, this.touch, [{ transform: at(from), opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: at(to), opacity: 1 }], { duration: offset?.second ? 100 : 400, easing: 'cubic-bezier(.4, 0, .2, 1)' });
   }
   tap() {
-    animate(null, this.touch.firstChild, [{ transform: 'none' }, { transform: 'scale(.7)', offset: 0.4 }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
-    animate(null, this.touch, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, delay: 200, onEnd: () => { this.touch.style.visibility = 'hidden'; } });
+    const { touch } = this;
+    animate(null, touch.firstChild, [{ transform: 'none' }, { transform: 'scale(.7)', offset: 0.4 }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    animate(null, touch, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, delay: 200, onEnd: () => { touch.style.visibility = 'hidden'; } });
   }
 }
 
@@ -94,6 +105,7 @@ function growFrom(small, large, radius) {
   };
 }
 const FULL_SIZE = { transform: 'none', clipPath: 'inset(0px 0px round 0px)' };
+const mix = (a, b, t) => Object.fromEntries(Object.keys(a).map((key) => [key, a[key] + (b[key] - a[key]) * t]));
 
 // Slow at both ends, for motion that is placed frame by frame.
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -164,6 +176,189 @@ const EXAMPLES = [
             root.classList.remove('is-open');
           }
           if (focused) from.focus({ preventScroll: true });
+        },
+      };
+    },
+  },
+  {
+    id: 'page',
+    title: 'One page into the next',
+    note: 'The card you tapped becomes the top of its page, and the rest follows from top to bottom. Go back at any moment, and it folds into its place in the list.',
+    height: 472,
+    script: [[200, 'enter', 'northeaster', { x: 250, y: 60 }], [2300, 'step', '1'], [4000, 'leave'], [5800, 'enter', 'northeaster', { x: 250, y: 60 }], [6350, 'leave', '', { second: true }]],
+    length: 8100,
+    build(pane) {
+      const picture = (r) => `<img src="art/${r.id}.jpg" alt="" decoding="sync">`;
+      const words = (r) => `<div><h4>${r.name}</h4><p class="muted">${r.floor}</p></div>`;
+      const contents = (r) => `<div>
+        <dl class="facts"><div><dt>Works</dt><dd>${r.works}</dd></div><div><dt>Visit</dt><dd>${r.minutes} min</dd></div><div><dt>Next talk</dt><dd>${r.talk}</dd></div></dl>
+        <p class="lead">${r.text}</p>
+        <h5>Start here</h5>
+        ${workRow(work(r.id), '')}
+      </div>`;
+      pane.root.innerHTML = `
+        <header><button class="back" data-do="leave" aria-label="Back to Rooms">${icon('caret-left')}</button><span class="here">Rooms</span><span class="there"></span>
+          <span class="steps"><button data-do="step" data-with="-1" aria-label="Previous room">${icon('caret-left')}</button><button data-do="step" data-with="1" aria-label="Next room">${icon('caret-left')}</button></span></header>
+        <div class="rooms">${ROOMS.map((r) => `<button data-do="enter" data-with="${r.id}"><span>${picture(r)}<span class="plate"><b>${r.name}</b> <span class="muted">${r.works} works</span></span></span></button>`).join('')}</div>`;
+      const { root } = pane;
+      const [back, here, there, steps, list] = ['.back', '.here', '.there', '.steps', '.rooms'].map((s) => pane.find(s));
+      const cards = [...list.children];
+      const inRoom = (selector) => room.querySelector(selector);
+      let current = null;
+      let room = null;
+      let flight = null;
+      let last = clock.now;
+      // Someone has already scrolled down a little.
+      list.scrollTop = 160;
+
+      const label = () => {
+        there.textContent = `Room ${current + 1} of ${ROOMS.length}`;
+        [...steps.children].forEach((button, i) => button.setAttribute('aria-disabled', current === (i ? ROOMS.length - 1 : 0)));
+      };
+      // The page that is shown takes the input from the first frame. The one that leaves is only a picture.
+      const show = (open) => {
+        root.classList.toggle('is-open', open);
+        list.inert = here.inert = open;
+        for (const element of [back, steps, room]) element.inert = !open;
+      };
+      const blocksOf = (shown) => [...inRoom('.contents').lastElementChild.children].map((element) => ({ element, shown }));
+      const isInView = ({ y, h }) => y + h > 54 + 20 && y < root.clientHeight - 20;
+
+      // One clock for the whole change: 0 is the list, 440 the banner in place, 860 the last block.
+      const [ARRIVED, DONE, BACK] = [440, 860, 340];
+      const draw = () => {
+        const { clock: at, toPage, from, to, start, end, place, card, taken, copy, blocks } = flight;
+        const part = (a, b) => Math.min(1, Math.max(0, (at - a) / Math.max(1, b - a)));
+        const box = flight.box = mix(from, to, smooth(part(start, end)));
+        Object.assign(inRoom('.picture').style, growFrom(box, place, box.r));
+        // Words follow the corner of the picture and keep their size.
+        const corner = `translate(${box.x - place.x}px, ${box.y + box.h - place.y - place.h}px)`;
+        Object.assign(copy.style, { opacity: 1 - part(0, 110), transform: corner });
+        Object.assign(inRoom('.words').style, { opacity: part(150, 310), transform: corner });
+        cards.forEach((other, i) => {
+          if (other === card) return;
+          const side = i < cards.indexOf(card) ? -1 : 1;
+          Object.assign(other.style, { opacity: other === taken ? 0 : 1 - part(0, 160), transform: `translateY(${side * 10 * part(0, 160)}px)` });
+        });
+        here.style.opacity = 1 - part(0, 110);
+        back.style.opacity = part(110, 200);
+        there.style.opacity = steps.style.opacity = part(180, 340);
+        for (const block of blocks) {
+          block.shown = toPage ? block.was + (1 - block.was) * (1 - (1 - part(block.at, block.at + 300)) ** 3) : block.was * part(Math.max(start, end - 155), end);
+          Object.assign(block.element.style, { opacity: block.shown, transform: `translateY(${12 * (1 - block.shown)}px)` });
+        }
+      };
+      const clear = () => {
+        flight.copy.remove();
+        root.classList.remove('is-moving');
+        flight.card.firstChild.style.visibility = '';
+        for (const element of [...cards, here, back, there, steps]) element.style.opacity = element.style.transform = '';
+        flight = null;
+      };
+      // Sets course for the page or for the list, from what is on screen.
+      const fly = (toPage) => {
+        const card = cards[current];
+        const old = flight;
+        // Put everything back before measuring, or the last move is still in the numbers.
+        if (old) clear();
+        const place = { ...pane.box(inRoom('.banner')), r: 0 };
+        const rest = { ...pane.box(card), r: 8 };
+        const goesOn = old && (old.card === card || !toPage);
+        const box = goesOn ? old.box : toPage ? rest : place;
+        // Another card starts where the list has just gone, so its page gets its full entrance.
+        const at = Math.min(old && !goesOn ? 160 : ARRIVED, old?.clock ?? (toPage ? 0 : ARRIVED));
+        const blocks = goesOn ? old.blocks : blocksOf(toPage ? 0 : 1);
+        for (const block of blocks) {
+          const depth = Math.min(1, (pane.box(block.element).y - 54) / (root.clientHeight - 54));
+          Object.assign(block, { was: block.shown, at: Math.max(at, 180 + 380 * depth) });
+        }
+        // Folding into another card than the one it came from takes at least 160 ms, so the eye can follow.
+        const landing = old && old.card !== card ? Math.min(0, at - 160 * ARRIVED / BACK) : 0;
+        inRoom('.banner').insertAdjacentHTML('beforeend', `<span class="plate" aria-hidden="true">${card.querySelector('.plate').innerHTML}</span>`);
+        // Hide what is on the card, not its button: a hidden button cannot take focus back.
+        card.firstChild.style.visibility = 'hidden';
+        root.classList.add('is-moving');
+        const course = toPage ? { from: box, to: place, start: at, end: Math.max(ARRIVED, at + 160) } : { from: rest, to: box, start: landing, end: at };
+        flight = { ...course, toPage, clock: at, place, card, taken: goesOn ? null : old?.card, blocks, copy: inRoom('.banner').lastElementChild };
+        last = clock.now;
+        draw();
+      };
+      const land = () => {
+        const { toPage, blocks } = flight;
+        clear();
+        if (toPage) return [inRoom('.picture'), inRoom('.words'), ...blocks.map((block) => block.element)].forEach((element) => element.removeAttribute('style'));
+        room.remove();
+        room = null;
+      };
+      pane.tick = (now) => {
+        const passed = now - last;
+        last = now;
+        if (!flight) return;
+        flight.clock += passed * (flight.toPage ? 1 : -ARRIVED / BACK);
+        if (flight.toPage ? flight.clock >= DONE : flight.clock <= flight.start) land(); else draw();
+      };
+      // From one room to the next, only the words move aside. The new ones start when the old have mostly gone.
+      const swap = (stack, html, direction) => {
+        const old = stack.lastElementChild;
+        stack.insertAdjacentHTML('beforeend', html);
+        if (!pane.moves) return old.remove();
+        old.inert = true;
+        pane.run(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-16 * direction}px)` }], { duration: 120, easing: ENTER, onEnd: () => old.remove() });
+        pane.run(stack.lastElementChild, [{ opacity: 0, transform: `translateX(${16 * direction}px)` }, { opacity: 1, transform: 'none' }], { duration: 180, delay: 60, easing: ENTER });
+      };
+      return {
+        enter(id) {
+          if (current !== null) return;
+          current = ROOMS.findIndex((r) => r.id === id);
+          const card = cards[current];
+          const focused = pane.hasFocus(card);
+          // The same card again, while its page is still leaving, takes that page back.
+          if (flight?.card !== card) {
+            const old = room;
+            if (old) pane.run(old, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, onEnd: () => old.remove() });
+            const r = ROOMS[current];
+            list.insertAdjacentHTML('afterend', `<div class="room"><div class="banner"><div class="picture">${picture(r)}</div><div class="plate words">${words(r)}</div></div><div class="contents">${contents(r)}</div></div>`);
+            room = list.nextElementSibling;
+          }
+          label();
+          show(true);
+          if (pane.moves) fly(true);
+          if (focused) back.focus({ preventScroll: true });
+        },
+        step(by) {
+          const direction = Number(by);
+          if (current === null || !ROOMS[current + direction]) return;
+          current += direction;
+          const r = ROOMS[current];
+          label();
+          swap(inRoom('.words'), words(r), direction);
+          swap(inRoom('.contents'), contents(r), direction);
+          if (flight) flight.blocks = blocksOf(1).map((block) => ({ ...block, was: 1, at: 0 }));
+          const old = inRoom('.picture').lastElementChild;
+          old.insertAdjacentHTML('afterend', picture(r));
+          if (pane.moves) pane.run(old.nextElementSibling, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: MOVE, onEnd: () => old.remove() }); else old.remove();
+        },
+        leave() {
+          if (current === null) return;
+          const card = cards[current];
+          const focused = pane.hasFocus(back) || pane.hasFocus(steps);
+          show(false);
+          // The usual mistake: the list is built again and starts at the top.
+          if (!pane.withMotion) list.scrollTop = 0;
+          if (pane.moves && isInView(pane.box(card)) && isInView(pane.box(inRoom('.banner')))) {
+            fly(false);
+          } else {
+            if (flight) clear();
+            const old = room;
+            room = null;
+            if (pane.moves) {
+              // Nothing to fold into, so the page fades and the list comes back.
+              pane.run(old, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: EXIT, onEnd: () => old.remove() });
+              pane.run(list, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 80, easing: ENTER });
+            } else old.remove();
+          }
+          current = null;
+          if (focused) card.focus({ preventScroll: true });
         },
       };
     },
@@ -797,7 +992,7 @@ const EXAMPLES = [
 ];
 
 const ANNOUNCE = {
-  open: 'Work opened.', back: 'Back to Highlights.', save: 'Saved list updated.', remove: 'Marked as seen.', undo: 'Restored.',
+  open: 'Work opened.', back: 'Back to Highlights.', enter: 'Room opened.', leave: 'Back to Rooms.', step: 'Room changed.', save: 'Saved list updated.', remove: 'Marked as seen.', undo: 'Restored.',
   sort: 'List sorted.', submit: 'Saving.', record: 'Recording changed.', lock: 'Balance visibility changed.',
   about: 'Details changed.', update: 'Studio list updated.', ask: 'Answer changed.', week: 'Chart updated.', place: 'Puzzle complete.', again: 'Puzzle restarted.',
 };
@@ -853,8 +1048,9 @@ class Example {
       // A control that only one side has is only tapped there.
       const tapped = () => this.panes.filter((pane) => pane.find(target));
       schedule(this, at, () => tapped().forEach((pane) => pane.point(pane.find(target), offset)));
-      schedule(this, at + 420, () => tapped().forEach((pane) => pane.tap()));
-      schedule(this, at + 510, () => this.perform(name, argument));
+      const arrival = offset?.second ? 100 : 420;
+      schedule(this, at + arrival, () => tapped().forEach((pane) => pane.tap()));
+      schedule(this, at + arrival + 90, () => this.perform(name, argument));
     }
     schedule(this, this.definition.length, () => this.stop());
   }
